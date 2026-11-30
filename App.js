@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator, Alert, FlatList, Image, Keyboard, PanResponder, SafeAreaView, ScrollView, StatusBar,
-  StyleSheet, Text, TextInput, TouchableOpacity, View
+  StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions
 } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
@@ -29,6 +29,7 @@ export default function App() {
   const [readerTheme, setReaderTheme] = useState("light");
   const [readerFontSize, setReaderFontSize] = useState(22);
   const [pdfScale, setPdfScale] = useState(1);
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
 
   const readerColors = {
     light: { background: "#ffffff", text: "#202820", border: "#e5eae6", button: "#f0f3f1" },
@@ -47,10 +48,28 @@ export default function App() {
   const [bulkProgress, setBulkProgress] = useState({ done: 0, total: 0, failed: 0 });
 
   const isAdmin = session?.user?.id === ADMIN_ID;
-  const textPages = useMemo(
-    () => readerText ? readerText.split("\n\n---PAGE---\n\n") : [],
-    [readerText]
-  );
+  const textPages = useMemo(() => {
+    if (!readerText) return [];
+    const usableWidth = Math.max(240, screenWidth - 44);
+    const usableHeight = Math.max(260, screenHeight - 210);
+    const charsPerLine = Math.max(24, Math.floor(usableWidth / (readerFontSize * 0.56)));
+    const linesPerPage = Math.max(8, Math.floor(usableHeight / (readerFontSize * 1.65)));
+    const maxChars = charsPerLine * linesPerPage;
+    const words = readerText.split(/\s+/).filter(Boolean);
+    const pages = [];
+    let page = "";
+    for (const word of words) {
+      const candidate = page ? page + " " + word : word;
+      if (candidate.length > maxChars && page) {
+        pages.push(page);
+        page = word;
+      } else {
+        page = candidate;
+      }
+    }
+    if (page) pages.push(page);
+    return pages;
+  }, [readerText, readerFontSize, screenWidth, screenHeight]);
   const textSwipeResponder = useMemo(() => PanResponder.create({
     onMoveShouldSetPanResponder: (_event, gesture) =>
       Math.abs(gesture.dx) > 18 && Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.2,
@@ -417,12 +436,7 @@ export default function App() {
         if (!response.ok) throw new Error("Could not download the TXT file from Supabase.");
         const rawText = await response.text();
         if (!rawText.trim()) throw new Error("This book contains no text.");
-        const words = rawText.split(/\s+/);
-        const pages = [];
-        for (let i = 0; i < words.length; i += 450) {
-          pages.push(words.slice(i, i + 450).join(" "));
-        }
-        setReaderText(pages.join("\n\n---PAGE---\n\n"));
+        setReaderText(rawText);
         setReaderPage(0); setReaderUrl(""); setSelected(book);
       } else {
         setReaderText(""); setReaderPage(0); setReaderUrl(data.signedUrl);
@@ -541,21 +555,11 @@ export default function App() {
         <View style={styles.center}><Text>PDF URL is missing.</Text></View>
       ) : (
         <View style={[styles.textReader, { backgroundColor: readerColors.background }]} {...textSwipeResponder.panHandlers}>
-          <ScrollView contentContainerStyle={[styles.textPageContent, { backgroundColor: readerColors.background }]}>
+          <View style={[styles.textPageContent, { backgroundColor: readerColors.background }]}>
             <Text style={[styles.pageText, { color: readerColors.text, fontSize: readerFontSize, lineHeight: Math.round(readerFontSize * 1.65) }]}>{textPages[readerPage] || ""}</Text>
-          </ScrollView>
-          <View style={[styles.pageControls, { backgroundColor: readerColors.background, borderTopColor: readerColors.border }]}>
-            <TouchableOpacity style={[styles.secondaryButton, readerPage === 0 && styles.disabledButton]}
-              disabled={readerPage === 0} onPress={() => setReaderPage(p => Math.max(0, p - 1))}>
-              <Text style={styles.secondaryButtonText}>Previous</Text>
-            </TouchableOpacity>
-            <Text style={[styles.pageNumber, { color: readerColors.text }]}>Page {readerPage + 1} / {textPages.length}</Text>
-            <TouchableOpacity style={[styles.secondaryButton,
-              readerPage >= textPages.length - 1 && styles.disabledButton]}
-              disabled={readerPage >= textPages.length - 1}
-              onPress={() => setReaderPage(p => Math.min(textPages.length - 1, p + 1))}>
-              <Text style={styles.secondaryButtonText}>Next</Text>
-            </TouchableOpacity>
+          </View>
+          <View style={[styles.pageIndicator, { backgroundColor: readerColors.background, borderTopColor: readerColors.border }]}>
+            <Text style={[styles.pageNumber, { color: readerColors.text }]}>{readerPage + 1} / {textPages.length}</Text>
           </View>
         </View>
       )}
@@ -721,6 +725,6 @@ const styles = StyleSheet.create({
   textReader: { flex: 1 },
   textPageContent: { padding: 20, paddingBottom: 40 },
   pageText: { color: "#202820", fontSize: 17, lineHeight: 29, textAlign: "left" },
-  pageControls: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 10, borderTopWidth: 1, borderTopColor: "#e5eae6" },
+  pageIndicator: { alignItems: "center", justifyContent: "center", paddingVertical: 8, borderTopWidth: 1, borderTopColor: "#e5eae6" },
   pageNumber: { color: "#526258", fontSize: 12, fontWeight: "700" },
 });
