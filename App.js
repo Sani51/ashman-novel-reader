@@ -7,6 +7,7 @@ import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import Pdf from "react-native-pdf";
 import RNBlobUtil from "react-native-blob-util";
+import { ExpoSpeechRecognitionModule } from "expo-speech-recognition";
 import { supabase } from "./supabase";
 
 const ADMIN_ID = "3d127987-ac50-4d49-9df8-fe8e52f1c67c";
@@ -46,6 +47,9 @@ export default function App() {
   const [coverFile, setCoverFile] = useState(null);
   const [bulkFiles, setBulkFiles] = useState([]);
   const [bulkProgress, setBulkProgress] = useState({ done: 0, total: 0, failed: 0 });
+  const [manuscript, setManuscript] = useState("");
+  const [speechLang, setSpeechLang] = useState("ha-NG");
+  const [isDictating, setIsDictating] = useState(false);
 
   const isAdmin = session?.user?.id === ADMIN_ID;
   const textPages = useMemo(() => {
@@ -581,7 +585,7 @@ export default function App() {
 
     {isAdmin && <ScrollView style={styles.adminPanel}
       contentContainerStyle={styles.adminContent} keyboardShouldPersistTaps="handled">
-      <Text style={styles.sectionTitle}>Add Books</Text>
+      <Text style={styles.sectionTitle}>Voice Book Writer 🎙️</Text>\n      <Text style={styles.bulkHint}>Yi magana, app zai juya muryarka zuwa rubutu. Ka duba rubutun kafin ka adana shi.</Text>\n      <View style={{ flexDirection: "row", gap: 8, marginBottom: 8 }}>\n        <TouchableOpacity style={[styles.secondaryButton, { flex: 1, borderColor: speechLang === "ha-NG" ? "#176b40" : "#cbd9cf" }]} onPress={() => setSpeechLang("ha-NG")}><Text style={styles.secondaryButtonText}>Hausa</Text></TouchableOpacity>\n        <TouchableOpacity style={[styles.secondaryButton, { flex: 1, borderColor: speechLang === "en-NG" ? "#176b40" : "#cbd9cf" }]} onPress={() => setSpeechLang("en-NG")}><Text style={styles.secondaryButtonText}>English</Text></TouchableOpacity>\n      </View>\n      <TouchableOpacity style={styles.primaryButton} onPress={isDictating ? stopDictation : startDictation}>\n        <Text style={styles.buttonText}>{isDictating ? "■ Dakatar da ɗaukar murya" : "🎙️ Fara magana"}</Text>\n      </TouchableOpacity>\n      <TextInput style={[styles.input, styles.multiline, { minHeight: 170 }]} multiline value={manuscript} onChangeText={setManuscript} placeholder="Rubutun da ka faɗa zai bayyana a nan. Kana iya gyara shi..." placeholderTextColor="#8a978e" />\n      <TouchableOpacity style={styles.secondaryButton} onPress={() => setManuscript("")}><Text style={styles.secondaryButtonText}>Share rubutu</Text></TouchableOpacity>\n      <Text style={styles.sectionTitle}>Add Books</Text>
       <Text style={styles.bulkHint}>Select as many novels as you want. The filename becomes each book title, and the file format is detected automatically.</Text>
       <TouchableOpacity style={styles.secondaryButton} onPress={chooseBulkBooks} disabled={busy}>
         <Text style={styles.secondaryButtonText}>{bulkFiles.length ? `${bulkFiles.length} book file(s) selected` : "Choose Book Files (PDF / TXT / DOC / DOCX)"}</Text>
