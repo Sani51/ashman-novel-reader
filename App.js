@@ -371,16 +371,17 @@ export default function App() {
     return path;
   }
 
-  async function saveBook() {
+  async function saveBook(fileOverride = null) {
+    const selectedBookFile = fileOverride || bookFile;
     if (!isAdmin) {
       Alert.alert("Not allowed", "Only the administrator can upload books.");
       return;
     }
-    if (!title.trim() || !author.trim() || !bookFile) {
+    if (!title.trim() || !author.trim() || !selectedBookFile) {
       Alert.alert("Required", "Enter the book title, author, and choose a book file.");
       return;
     }
-    const ext = getExtension(bookFile);
+    const ext = getExtension(selectedBookFile);
     if (!["pdf", "txt", "doc", "docx"].includes(ext)) {
       Alert.alert("Unsupported file", "Choose PDF, TXT, DOC or DOCX.");
       return;
@@ -394,7 +395,7 @@ export default function App() {
     let coverPath = null;
     try {
       const folder = ext === "pdf" ? "pdfs" : ext === "txt" ? "texts" : "documents";
-      filePath = await uploadAsset(bookFile, folder);
+      filePath = await uploadAsset(selectedBookFile, folder);
       if (coverFile) coverPath = await uploadAsset(coverFile, "covers");
       const { error } = await supabase.from("books").insert({
         title: title.trim(), author: author.trim(),
@@ -414,6 +415,26 @@ export default function App() {
       Alert.alert("Upload failed", e?.message || "Could not upload this book.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function saveManuscriptAsBook() {
+    if (!manuscript.trim()) {
+      Alert.alert("Babu rubutu", "Ka fara magana ko ka rubuta abin da kake so.");
+      return;
+    }
+    if (!title.trim() || !author.trim()) {
+      Alert.alert("Cika bayanai", "Ka saka sunan littafi da sunan marubuci a sashen Add Books.");
+      return;
+    }
+    try {
+      const fileName = safeName(title.trim()) + ".txt";
+      const path = RNBlobUtil.fs.dirs.DocumentDir + "/" + Date.now() + "-" + fileName;
+      await RNBlobUtil.fs.writeFile(path, manuscript, "utf8");
+      const asset = { uri: "file://" + path, name: fileName, type: "text/plain", mimeType: "text/plain" };
+      await saveBook(asset);
+    } catch (e) {
+      Alert.alert("Ba a adana ba", e?.message || "An samu matsala wajen shirya rubutun.");
     }
   }
 
@@ -637,6 +658,9 @@ export default function App() {
       </TouchableOpacity>
       <TextInput style={[styles.input, styles.multiline, { minHeight: 170 }]} multiline value={manuscript} onChangeText={setManuscript} placeholder="Rubutun da ka faɗa zai bayyana a nan. Kana iya gyara shi..." placeholderTextColor="#8a978e" />
       <TouchableOpacity style={styles.secondaryButton} onPress={() => setManuscript("")}><Text style={styles.secondaryButtonText}>Share rubutu</Text></TouchableOpacity>
+      <TouchableOpacity style={styles.primaryButton} onPress={saveManuscriptAsBook} disabled={busy}>
+        <Text style={styles.buttonText}>Adana rubutun a matsayin littafi</Text>
+      </TouchableOpacity>
       <Text style={styles.sectionTitle}>Add Books</Text>
       <Text style={styles.bulkHint}>Select as many novels as you want. The filename becomes each book title, and the file format is detected automatically.</Text>
       <TouchableOpacity style={styles.secondaryButton} onPress={chooseBulkBooks} disabled={busy}>
