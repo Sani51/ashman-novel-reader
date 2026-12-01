@@ -12,7 +12,8 @@
     },
     "plugins": [
       "@config-plugins/react-native-blob-util",
-      "@config-plugins/react-native-pdf"
+      "@config-plugins/react-native-pdf",
+      ["expo-speech-recognition", { "microphonePermission": "Allow ASHMAN NOVEL LIBRARY to use the microphone.", "speechRecognitionPermission": "Allow ASHMAN NOVEL LIBRARY to transcribe your voice." }]
     ],
     "icon": "./assets/ashman-novel-library-icon.png"
   }
