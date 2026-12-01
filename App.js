@@ -92,6 +92,47 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const resultSub = ExpoSpeechRecognitionModule.addListener("result", event => {
+      const phrase = event.results?.[0]?.transcript || "";
+      if (phrase && event.isFinal) {
+        setManuscript(current => current ? current.trimEnd() + " " + phrase : phrase);
+      }
+    });
+    const startSub = ExpoSpeechRecognitionModule.addListener("start", () => setIsDictating(true));
+    const endSub = ExpoSpeechRecognitionModule.addListener("end", () => setIsDictating(false));
+    const errorSub = ExpoSpeechRecognitionModule.addListener("error", event => {
+      setIsDictating(false);
+      Alert.alert("Voice typing", event.message || event.error || "Ba a iya gane muryar ba.");
+    });
+    return () => { resultSub.remove(); startSub.remove(); endSub.remove(); errorSub.remove(); };
+  }, []);
+
+  async function startDictation() {
+    try {
+      const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
+      if (!permission.granted) {
+        Alert.alert("Permission", "Ka ba app izinin amfani da microphone da speech recognition.");
+        return;
+      }
+      if (!ExpoSpeechRecognitionModule.isRecognitionAvailable()) {
+        Alert.alert("Ba a samu ba", "Speech recognition bai samuwa a wayarka yanzu.");
+        return;
+      }
+      ExpoSpeechRecognitionModule.start({
+        lang: speechLang, interimResults: true, continuous: true, addsPunctuation: true
+      });
+    } catch (e) {
+      setIsDictating(false);
+      Alert.alert("Voice typing", e?.message || "An samu matsala wajen kunna microphone.");
+    }
+  }
+
+  function stopDictation() {
+    ExpoSpeechRecognitionModule.stop();
+    setIsDictating(false);
+  }
+
+  useEffect(() => {
     let mounted = true;
     async function restoreSession() {
       try {
@@ -585,7 +626,18 @@ export default function App() {
 
     {isAdmin && <ScrollView style={styles.adminPanel}
       contentContainerStyle={styles.adminContent} keyboardShouldPersistTaps="handled">
-      <Text style={styles.sectionTitle}>Voice Book Writer 🎙️</Text>\n      <Text style={styles.bulkHint}>Yi magana, app zai juya muryarka zuwa rubutu. Ka duba rubutun kafin ka adana shi.</Text>\n      <View style={{ flexDirection: "row", gap: 8, marginBottom: 8 }}>\n        <TouchableOpacity style={[styles.secondaryButton, { flex: 1, borderColor: speechLang === "ha-NG" ? "#176b40" : "#cbd9cf" }]} onPress={() => setSpeechLang("ha-NG")}><Text style={styles.secondaryButtonText}>Hausa</Text></TouchableOpacity>\n        <TouchableOpacity style={[styles.secondaryButton, { flex: 1, borderColor: speechLang === "en-NG" ? "#176b40" : "#cbd9cf" }]} onPress={() => setSpeechLang("en-NG")}><Text style={styles.secondaryButtonText}>English</Text></TouchableOpacity>\n      </View>\n      <TouchableOpacity style={styles.primaryButton} onPress={isDictating ? stopDictation : startDictation}>\n        <Text style={styles.buttonText}>{isDictating ? "■ Dakatar da ɗaukar murya" : "🎙️ Fara magana"}</Text>\n      </TouchableOpacity>\n      <TextInput style={[styles.input, styles.multiline, { minHeight: 170 }]} multiline value={manuscript} onChangeText={setManuscript} placeholder="Rubutun da ka faɗa zai bayyana a nan. Kana iya gyara shi..." placeholderTextColor="#8a978e" />\n      <TouchableOpacity style={styles.secondaryButton} onPress={() => setManuscript("")}><Text style={styles.secondaryButtonText}>Share rubutu</Text></TouchableOpacity>\n      <Text style={styles.sectionTitle}>Add Books</Text>
+      <Text style={styles.sectionTitle}>Voice Book Writer 🎙️</Text>
+      <Text style={styles.bulkHint}>Yi magana, app zai juya muryarka zuwa rubutu. Ka duba rubutun kafin ka adana shi.</Text>
+      <View style={{ flexDirection: "row", gap: 8, marginBottom: 8 }}>
+        <TouchableOpacity style={[styles.secondaryButton, { flex: 1, borderColor: speechLang === "ha-NG" ? "#176b40" : "#cbd9cf" }]} onPress={() => setSpeechLang("ha-NG")}><Text style={styles.secondaryButtonText}>Hausa</Text></TouchableOpacity>
+        <TouchableOpacity style={[styles.secondaryButton, { flex: 1, borderColor: speechLang === "en-NG" ? "#176b40" : "#cbd9cf" }]} onPress={() => setSpeechLang("en-NG")}><Text style={styles.secondaryButtonText}>English</Text></TouchableOpacity>
+      </View>
+      <TouchableOpacity style={styles.primaryButton} onPress={isDictating ? stopDictation : startDictation}>
+        <Text style={styles.buttonText}>{isDictating ? "■ Dakatar da ɗaukar murya" : "🎙️ Fara magana"}</Text>
+      </TouchableOpacity>
+      <TextInput style={[styles.input, styles.multiline, { minHeight: 170 }]} multiline value={manuscript} onChangeText={setManuscript} placeholder="Rubutun da ka faɗa zai bayyana a nan. Kana iya gyara shi..." placeholderTextColor="#8a978e" />
+      <TouchableOpacity style={styles.secondaryButton} onPress={() => setManuscript("")}><Text style={styles.secondaryButtonText}>Share rubutu</Text></TouchableOpacity>
+      <Text style={styles.sectionTitle}>Add Books</Text>
       <Text style={styles.bulkHint}>Select as many novels as you want. The filename becomes each book title, and the file format is detected automatically.</Text>
       <TouchableOpacity style={styles.secondaryButton} onPress={chooseBulkBooks} disabled={busy}>
         <Text style={styles.secondaryButtonText}>{bulkFiles.length ? `${bulkFiles.length} book file(s) selected` : "Choose Book Files (PDF / TXT / DOC / DOCX)"}</Text>
