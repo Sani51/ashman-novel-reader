@@ -7,6 +7,7 @@ import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
 import Pdf from "react-native-pdf";
 import RNBlobUtil from "react-native-blob-util";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ExpoSpeechRecognitionModule } from "expo-speech-recognition";
 import { supabase } from "./supabase";
 
@@ -161,15 +162,26 @@ export default function App() {
   }, [session]);
 
   async function loadBooks() {
+    const cacheKey = `ashman-library-books-${session?.user?.id || "guest"}`;
     try {
       const { data, error } = await supabase.from("books").select("*")
         .order("created_at", { ascending: false });
       if (error) throw error;
       const freshBooks = data || [];
       setBooks(freshBooks);
+      await AsyncStorage.setItem(cacheKey, JSON.stringify(freshBooks));
       return freshBooks;
     } catch (e) {
-      Alert.alert("Library error", e?.message || "Could not load books.");
+      try {
+        const saved = await AsyncStorage.getItem(cacheKey);
+        if (saved) {
+          const offlineBooks = JSON.parse(saved);
+          setBooks(Array.isArray(offlineBooks) ? offlineBooks : []);
+          return offlineBooks;
+        }
+      } catch (_) {}
+      Alert.alert("Library unavailable", "Ba a samu internet ba, kuma babu jerin littattafan da aka ajiye a wannan wayar tukuna.");
+      return [];
     }
   }
 
@@ -475,6 +487,55 @@ export default function App() {
     }
   }
 
+  function offlineFilePath(book) {
+    const id = String(book?.id || book?.file_url || "book").replace(/[^a-zA-Z0-9_-]/g, "_");
+    const ext = String(book?.file_type || "pdf").toLowerCase();
+    return `${RNBlobUtil.fs.dirs.DocumentDir}/ashman-novel-library/${id}.${ext}`;
+  }
+
+  async function ensureOfflineBook(book) {
+    const targetPath = offlineFilePath(book);
+    if (await RNBlobUtil.fs.exists(targetPath)) return targetPath;
+
+    const folder = `${RNBlobUtil.fs.dirs.DocumentDir}/ashman-novel-library`;
+    if (!(await RNBlobUtil.fs.exists(folder))) await RNBlobUtil.fs.mkdir(folder);
+
+    const { data, error } = await supabase.storage.from(BUCKET)
+      .createSignedUrl(book.file_url, 3600);
+    if (error) throw error;
+    if (!data?.signedUrl) throw new Error("Supabase did not provide a file link.");
+
+    const response = await RNBlobUtil.config({ path: targetPath })
+      .fetch("GET", data.signedUrl);
+    const status = response.info().status;
+    if (status < 200 || status >= 300) {
+      try { await RNBlobUtil.fs.unlink(targetPath); } catch (_) {}
+      throw new Error(`Could not download this book (HTTP ${status}).`);
+    }
+    return targetPath;
+  }
+
+  async function downloadBookForOffline(book) {
+    if (book?.is_paid) {
+      Alert.alert("Paid book", "This book is not available for offline download until secure payment access is connected.");
+      return;
+    }
+    const type = String(book?.file_type || "").toLowerCase();
+    if (!["pdf", "txt"].includes(type)) {
+      Alert.alert("Format not ready", "Offline reading currently supports PDF and TXT books.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await ensureOfflineBook(book);
+      Alert.alert("Saved for offline reading", `“${book.title || "Book"}” is now saved on this phone. You can read it without data.`);
+    } catch (e) {
+      Alert.alert("Download failed", e?.message || "Connect to the internet and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function openBook(book) {
     if (book?.is_paid) {
       Alert.alert("Paid book",
@@ -493,23 +554,18 @@ export default function App() {
     }
     setBusy(true);
     try {
-      const { data, error } = await supabase.storage.from(BUCKET)
-        .createSignedUrl(book.file_url, 3600);
-      if (error) throw error;
-      if (!data?.signedUrl) throw new Error("Supabase did not provide a file link.");
+      const localPath = await ensureOfflineBook(book);
       if (fileType === "txt") {
-        const response = await fetch(data.signedUrl);
-        if (!response.ok) throw new Error("Could not download the TXT file from Supabase.");
-        const rawText = await response.text();
+        const rawText = await RNBlobUtil.fs.readFile(localPath, "utf8");
         if (!rawText.trim()) throw new Error("This book contains no text.");
         setReaderText(rawText);
         setReaderPage(0); setReaderUrl(""); setSelected(book);
       } else {
-        setReaderText(""); setReaderPage(0); setReaderUrl(data.signedUrl);
+        setReaderText(""); setReaderPage(0); setReaderUrl("file://" + localPath);
         setSelected(book);
       }
     } catch (e) {
-      Alert.alert("Could not open book", e?.message || "Please try again.");
+      Alert.alert("Could not open book", e?.message || "Connect to the internet once to save this book for offline reading.");
     } finally {
       setBusy(false);
     }
@@ -706,12 +762,18 @@ export default function App() {
               <Text style={styles.price}>{item.is_paid ? `₦${item.price}` : "FREE"}</Text>
             </View>
           </TouchableOpacity>
-          {isAdmin && (
-            <TouchableOpacity style={styles.deleteBookButton}
-              onPress={() => confirmDeleteBook(item)} disabled={busy}>
-              <Text style={styles.deleteBookText}>Delete book</Text>
+          <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
+            <TouchableOpacity style={styles.secondaryButton}
+              onPress={() => downloadBookForOffline(item)} disabled={busy}>
+              <Text style={styles.secondaryButtonText}>Save offline</Text>
             </TouchableOpacity>
-          )}
+            {isAdmin && (
+              <TouchableOpacity style={styles.deleteBookButton}
+                onPress={() => confirmDeleteBook(item)} disabled={busy}>
+                <Text style={styles.deleteBookText}>Delete book</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
       )}
     />
