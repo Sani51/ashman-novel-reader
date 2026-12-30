@@ -8,7 +8,7 @@
     "scheme": "ashmannovellibrary",
     "android": {
       "package": "com.ashman.novellibrary",
-      "versionCode": 2
+      "versionCode": 3
     },
     "plugins": [
       "@config-plugins/react-native-blob-util",
